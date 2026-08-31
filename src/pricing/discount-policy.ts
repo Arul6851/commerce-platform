@@ -12,7 +12,7 @@ export const defineDiscount = (policy: DiscountPolicy): Readonly<DiscountPolicy>
 export const holidayDiscount = defineDiscount({
   id: "holiday-discount",
   name: "holidayDiscount",
-  percent: 0,
+  percent: 20,
   stackGroup: "customer",
   combinable: true,
 });

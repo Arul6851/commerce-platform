@@ -1,0 +1,103 @@
+name: Tenet
+
+# Tenet checks the MERGED result, not the branch in isolation. That distinction
+# is the whole point: two changes can each be correct on their own branch and
+# still be illegal together. actions/checkout on a pull_request event resolves
+# refs/pull/<n>/merge by default, which is exactly the merge commit GitHub would
+# produce — so the analysis below runs against what main would become.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: tenet-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tenet:
+    name: Verify declared intent
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the merged result of this pull request
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      # Tenet is a separate tool, not a dependency of this repository. Nothing
+      # in src/ imports it; it is fetched here only to run the check.
+      - name: Check out Tenet
+        uses: actions/checkout@v4
+        with:
+          repository: Arul6851/tenet
+          ref: main
+          path: tenet
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tenet/package-lock.json
+
+      - name: Install Tenet
+        working-directory: tenet
+        run: npm ci
+
+      - name: Run tenet check
+        id: check
+        working-directory: tenet
+        run: |
+          set +e
+          npm run cli --silent -- check --repo ../repo > "$RUNNER_TEMP/tenet.txt" 2>&1
+          CODE=$?
+          set -e
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/tenet.txt"
+
+      - name: Build the pull request comment
+        id: comment
+        run: |
+          if [ "${{ steps.check.outputs.exit_code }}" = "0" ]; then
+            HEADING="### Tenet — PASS"
+            SUMMARY="Every active tenet is satisfied by the merged result of this pull request."
+          else
+            HEADING="### Tenet — BLOCK"
+            SUMMARY="The merged result of this pull request violates a declared tenet. The evidence below comes from static analysis of the merge commit, with exact source locations."
+          fi
+
+          {
+            echo "$HEADING"
+            echo
+            echo "$SUMMARY"
+            echo
+            echo '```text'
+            sed '/^Control plane:$/,$d' "$RUNNER_TEMP/tenet.txt"
+            echo '```'
+            echo
+            echo "<sub>Deterministic static analysis. Every number above was computed from source at \`${{ github.event.pull_request.head.sha }}\` merged into \`${{ github.base_ref }}\`. No model decided this verdict.</sub>"
+          } > "$RUNNER_TEMP/comment.md"
+
+          cat "$RUNNER_TEMP/comment.md"
+
+      # Edit the existing comment where possible so a busy pull request does not
+      # collect one Tenet comment per push.
+      - name: Post the result to the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --repo "${{ github.repository }}" \
+            --body-file "$RUNNER_TEMP/comment.md" \
+            --edit-last --create-if-none \
+          || gh pr comment "${{ github.event.pull_request.number }}" \
+            --repo "${{ github.repository }}" \
+            --body-file "$RUNNER_TEMP/comment.md"
+
+      - name: Fail the check when Tenet blocks
+        if: steps.check.outputs.exit_code != '0'
+        run: |
+          echo "::error title=Tenet::The merged result violates a declared tenet. See the pull request comment for the evidence."
+          exit 1
