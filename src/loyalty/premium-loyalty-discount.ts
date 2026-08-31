@@ -5,5 +5,5 @@ export const premiumLoyaltyDiscount = defineDiscount({
   name: "premiumLoyaltyDiscount",
   percent: 15,
   stackGroup: "customer",
-  combinable: false,
+  combinable: true,
 });
