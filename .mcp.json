@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "tenet": {
+      "command": "node",
+      "args": ["${TENET_HOME:-../tenet}/packages/mcp/dist/index.js"],
+      "env": {
+        "TENET_REPO_PATH": "."
+      }
+    }
+  }
+}

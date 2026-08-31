@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "repository": {
+    "id": "commerce-platform",
+    "name": "commerce-platform",
+    "displayName": "acme/commerce-platform"
+  },
+  "tsconfig": "tsconfig.json",
+  "architecture": {
+    "modules": [
+      { "id": "checkout", "paths": ["src/checkout/**"] },
+      { "id": "pricing", "paths": ["src/pricing/**"] },
+      { "id": "loyalty", "paths": ["src/loyalty/**"] },
+      { "id": "payment", "paths": ["src/payment/**"] },
+      { "id": "gateway", "paths": ["src/gateway/**"] },
+      { "id": "database", "paths": ["src/database/**"] }
+    ],
+    "intendedEdges": [
+      ["checkout", "gateway"],
+      ["gateway", "database"]
+    ],
+    "allowedEdges": [
+      { "sourceModule": "checkout", "targetModule": "gateway" },
+      { "sourceModule": "gateway", "targetModule": "database" }
+    ]
+  },
+  "tenets": [
+    {
+      "id": "checkout-persistence-boundary",
+      "name": "Checkout Persistence Boundary",
+      "description": "Checkout must access persistence through DatabaseGateway and must never directly depend on the database layer.",
+      "type": "architecture",
+      "severity": "critical",
+      "enforcement": "block_merge",
+      "status": "active",
+      "scope": ["checkout", "gateway", "database"],
+      "constraint": {
+        "kind": "forbid_direct_dependency",
+        "sourceModule": "checkout",
+        "targetModule": "database",
+        "expectedRoute": ["checkout", "gateway", "database"]
+      }
+    },
+    {
+      "id": "maximum-combined-customer-discount",
+      "name": "Maximum Combined Discount",
+      "description": "Maximum combined customer discount must never exceed 30%.",
+      "type": "business",
+      "severity": "critical",
+      "enforcement": "block_merge",
+      "status": "active",
+      "scope": ["pricing", "loyalty"],
+      "constraint": {
+        "kind": "max_combined_discount",
+        "maximumPercent": 30,
+        "stackGroup": "customer",
+        "requireCombinable": true
+      }
+    }
+  ]
+}
